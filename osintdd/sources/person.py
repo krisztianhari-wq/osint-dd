@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import time
@@ -86,7 +87,7 @@ def run(t: Target, http: Http, log, case) -> list[Finding]:
         out.append(Finding("username", "person", f"Felhasználónév-ellenőrzés: {len(found)}/{len(SITES)} találat", "Egyező név ≠ azonos személy; kézi ellenőrzés kell.", severity="info"))
         import tempfile, pathlib as _pl
         tmpd = tempfile.mkdtemp(prefix="maigret_")
-        mg = _tool("maigret", ["--json", "simple", "--no-progressbar", "--no-color", "--timeout", "15", "--folderoutput", tmpd, "--top-sites", "500", u], http, "maigret")
+        mg = _tool("maigret", ["--json", "simple", "--no-progressbar", "--no-color", "--timeout", "15", "--folderoutput", tmpd, "--top-sites", "500", "--", u], http, "maigret") if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", u) else None
         if mg is not None:
             found_mg = []
             for jf in _pl.Path(tmpd).glob("*.json"):
@@ -125,7 +126,7 @@ def run(t: Target, http: Http, log, case) -> list[Finding]:
                 (used if l.startswith("[+]") else unused if l.startswith("[-]") else rl).add(site)
             return used, unused, rl
 
-        hh = _tool("holehe", ["--no-color", "--no-clear", e], http, "holehe")
+        hh = _tool("holehe", ["--no-color", "--no-clear", "--", e], http, "holehe") if not e.startswith("-") else None
         if hh:
             used, unused, rl = _parse(hh)
             if rl:

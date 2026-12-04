@@ -12,7 +12,7 @@ from pathlib import Path
 from .core import DEFAULT_MODULES, LEGAL_BASES, MODULES_META, Store, Target
 from .i18n import LEGAL_LABEL, t
 from .graph import Graph
-from .report import render_html
+from .report import render_html, safe_url
 from .runner import run_case
 
 from .core import BASE_DIR as _DATA_DIR
@@ -127,7 +127,7 @@ def page(lang: str, body: str, title: str = "") -> str:
     u = UI[lang]
     other = "en" if lang == "hu" else "hu"
     return f"""<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{html.escape(title or t(lang,'app'))}</title><link rel="icon" type="image/svg+xml" href="{FAVICON}"><style>{CSS}</style></head><body><div class="wrap">
+<title>{html.escape(title or t(lang,'app'))}</title><link rel="icon" type="image/svg+xml" href="{FAVICON}"><style>{CSS}</style><script src="/static/app.js" defer></script></head><body><div class="wrap">
 <nav><a class="logo" href="/?lang={lang}"><img src="/static/sadrobot.png" alt="sadrobot"><span style="display:flex;flex-direction:column;line-height:1.2"><b>{html.escape(t(lang,'app'))}</b><span>{html.escape(t(lang,'tagline'))}</span></span></a>
 <div class="langs"><a href="/audit?lang={lang}">{u['audit']}</a><a class="{'on' if lang=='hu' else ''}" href="?lang=hu">HU</a><a class="{'on' if lang=='en' else ''}" href="?lang=en">EN</a></div></nav>
 {body}
@@ -157,7 +157,7 @@ def index(lang: str, error: str = "", vals: dict | None = None) -> str:
 <div class="row"><div><label>{u['company']}</label><input type="text" name="company"{val("company")}></div><div><label>{u['tax']}</label><input type="text" name="tax_id"{val("tax_id")}></div>
 <div><label>{u['country']}</label><input type="text" name="country" value="{e(v.get('country') or 'HU')}"></div><div><label>{u['domain']}</label><input type="text" name="domain" placeholder="example.hu"{val("domain")}></div>
 <div><label>{u['keywords']}</label><input type="text" name="keywords"{val("keywords")}></div><div><label>{u['requester']}</label><input type="text" name="requester"{val("requester")}></div></div>
-<div class="person{' on' if v.get('person_checks')=='on' else ''}" id="pb"><label class="chk"><input type="checkbox" name="person_checks" id="pc"{chk('person_checks')} onchange="document.getElementById('pb').classList.toggle('on',this.checked)"> {u['person_on']} <span class="muted">— {u['person_block']}</span></label>
+<div class="person{' on' if v.get('person_checks')=='on' else ''}" id="pb"><label class="chk"><input type="checkbox" name="person_checks" id="pc"{chk('person_checks')}> {u['person_on']} <span class="muted">— {u['person_block']}</span></label>
 <div class="row"><div><label>{u['person']}</label><input type="text" name="person"{val("person")}></div><div><label>{u['email']}</label><input type="text" name="email"{val("email")}></div>
 <div><label>{u['username']}</label><input type="text" name="username"{val("username")}></div><div><label>{u['phone']}</label><input type="text" name="phone" placeholder="+36 …"{val("phone")}></div></div></div>
 <div class="person" style="border-top:1px dashed var(--line);margin-top:8px;padding-top:16px"><label>{t(lang,'refine_block')}</label>
@@ -230,12 +230,7 @@ def run_page(lang: str, cid: str) -> str:
     c = STORE.get_case(cid)
     lines = "\n".join(PROGRESS.get(cid, []))
     done = cid not in RUNNING
-    refresh = "" if done else f"""<script>
-(function poll(){{fetch('/api/status/{cid}').then(r=>r.json()).then(d=>{{
-  var pre=document.getElementById('plog'); if(pre) pre.textContent=d.log.join('\\n')||'…';
-  if(!d.running){{location.replace(d.report?'/report/{cid}?lang={lang}':'/progress/{cid}?lang={lang}');return;}}
-  setTimeout(poll,3000);}}).catch(()=>setTimeout(poll,4000));}})();
-</script>"""
+    refresh = "" if done else f"<div id='poll' data-cid='{html.escape(cid)}' data-lang='{lang}' hidden></div>"
     icons = "".join(f"<svg class='ic' viewBox='0 0 48 48'>{ic}</svg>" for ic in SCENE_ICONS)
     lens = ("<svg class='lens' viewBox='0 0 100 100'><circle class='g' cx='40' cy='40' r='27'/><path class='sh' d='M26 32c3-6 8-10 15-11'/>"
             "<path d='M60 60l26 26'/></svg>")
@@ -279,7 +274,7 @@ def report_page(lang: str, cid: str) -> str:
             f"<li><a href='/report/{k['id']}?lang={lang}'>{html.escape(k['title'])}</a> <span class='st {k['status']}'>{html.escape('running' if k['id'] in RUNNING else k['status'])}</span></li>" for k in kids) + "</ul></div>"
     if c.get("parent_id"):
         refine = f"<p class='muted'>{t(lang,'parent')}: <a href='/report/{c['parent_id']}?lang={lang}'>{c['parent_id']}</a></p>" + refine
-    body = f"<p><a href='/?lang={lang}'>{u['back']}</a> &nbsp; <a class='btn sm' href='{pdf}' target='_blank'>{u['pdf']}</a> <a class='btn sm ghost' href='/run/{cid}?lang={lang}'>{u['rerun']}</a> <a class='btn sm ghost' href='/graph/{cid}?lang={lang}'>{t(lang,'graph_link')}</a> <a class='btn sm danger' href='/delete/{cid}?lang={lang}' onclick=\"return confirm('{u['confirm_del']}')\">{u['delete']}</a></p>{refine}<style>{RCSS}</style><div class='page' style='padding:0'>{inner}</div>"
+    body = f"<p><a href='/?lang={lang}'>{u['back']}</a> &nbsp; <a class='btn sm' href='{pdf}' target='_blank'>{u['pdf']}</a> <a class='btn sm ghost' href='/run/{cid}?lang={lang}'>{u['rerun']}</a> <a class='btn sm ghost' href='/graph/{cid}?lang={lang}'>{t(lang,'graph_link')}</a> <a class='btn sm danger' href='/delete/{cid}?lang={lang}' data-confirm='{html.escape(u['confirm_del'], quote=True)}'>{u['delete']}</a></p>{refine}<style>{RCSS}</style><div class='page' style='padding:0'>{inner}</div>"
     return page(lang, body, c["title"])
 
 
@@ -308,7 +303,7 @@ def graph_page(lang: str, cid: str) -> str:
     for en in g.entities(cid):
         props = "".join(f"<div class='f' style='grid-template-columns:150px 1fr'><span class='muted' style='font-size:12px'>{e(k)}</span><div>" +
                         "".join(f"<div style='font-size:13.5px'>{e(st['value'][:160])} <span class='muted' style='font-size:11px'>[{e(st['source'])}]</span>" +
-                                (f" <a href='{e(st['url'])}' target='_blank' style='font-size:11px'>↗</a>" if st.get('url') else "") + "</div>" for st in v[:12]) +
+                                (f" <a href='{e(st['url'])}' target='_blank' rel='noopener' style='font-size:11px'>↗</a>" if safe_url(st.get('url')) else "") + "</div>" for st in v[:12]) +
                         (f"<div class='muted' style='font-size:11px'>… +{len(v)-12}</div>" if len(v) > 12 else "") + "</div></div>" for k, v in en["properties"].items())
         links = ", ".join(l["b"] if l["a"] == en["id"] else l["a"] for l in en["links"])
         ents += (f"<details {'open' if en['is_subject'] else ''} style='margin:10px 0'><summary><b>{'★ ' if en['is_subject'] else ''}{e(en['schema'])}</b> · {e(en['caption'])} "
@@ -345,6 +340,10 @@ def _start(cid: str) -> None:
     threading.Thread(target=work, daemon=True).start()
 
 
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; "
+       "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+
+
 class H(BaseHTTPRequestHandler):
     def _send(self, body: str | bytes, ctype: str = "text/html; charset=utf-8", code: int = 200) -> None:
         b = body.encode("utf-8") if isinstance(body, str) else body
@@ -352,6 +351,8 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(b)))
         self.send_header("X-Frame-Options", "DENY")
+        if ctype.startswith("text/html"):
+            self.send_header("Content-Security-Policy", CSP)
         self.end_headers()
         self.wfile.write(b)
 
@@ -381,7 +382,7 @@ class H(BaseHTTPRequestHandler):
     def do_static(self, p: str):
         fp = (Path(__file__).parent / "static" / p[8:]).resolve()
         if (Path(__file__).parent / "static").resolve() in fp.parents and fp.is_file():
-            ct = {"png": "image/png", "woff2": "font/woff2", "css": "text/css"}.get(fp.suffix[1:], "application/octet-stream")
+            ct = {"png": "image/png", "woff2": "font/woff2", "css": "text/css", "js": "application/javascript"}.get(fp.suffix[1:], "application/octet-stream")
             b = fp.read_bytes()
             self.send_response(200); self.send_header("Content-Type", ct); self.send_header("Content-Length", str(len(b))); self.send_header("Cache-Control", "public, max-age=604800"); self.end_headers(); self.wfile.write(b)
             return None

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "osint-dd"
-version = "0.3.1"
+version = "0.3.2"
 description = "Local, logged due-diligence / OSINT assistant for companies, domains and (with legal basis) people. HU/EN, PDF reports. Crafted by sadrobot."
 readme = "README.md"
 license = { text = "Proprietary – see LICENSE (EN/HU)" }
@@ -43,4 +43,4 @@ Homepage = "https://github.com/krisztianhari-wq/osint-dd"
 include = ["osintdd*"]
 
 [tool.setuptools.package-data]
-osintdd = ["static/*.png", "static/fonts/*.woff2", "BUILD"]
+osintdd = ["static/*.png", "static/*.js", "static/fonts/*.woff2", "BUILD"]

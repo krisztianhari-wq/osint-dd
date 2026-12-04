@@ -125,6 +125,21 @@ details summary{cursor:pointer;color:var(--accent);font-weight:500}
 """ % dict(ink=INK, muted=MUTED, accent=ACCENT, line=LINE)
 
 
+def safe_url(u) -> str:
+    """Csak http(s) URL mehet href-be (javascript:/data: tiltva); egyébként üres."""
+    u = (u or "").strip()
+    return u if re.match(r"https?://", u, re.I) else ""
+
+
+def safe_markdown(text: str) -> str:
+    """Markdown → HTML nyers HTML nélkül; csak http(s)/mailto/# hivatkozás marad."""
+    m = md.Markdown(extensions=["tables"])
+    m.preprocessors.deregister("html_block")
+    m.inlinePatterns.deregister("html")
+    out = m.convert(text or "")
+    return re.sub(r"""(href|src)\s*=\s*(["'])(?!https?://|mailto:|#)[^"']*\2""", r'\1=\2#\2', out, flags=re.I)
+
+
 def render_html(case, lang, findings, qlog, summary_md, backend, run_id, generated, embed: bool = False) -> str:
     e = html.escape
     H = []
@@ -144,7 +159,7 @@ def render_html(case, lang, findings, qlog, summary_md, backend, run_id, generat
              f"<div><b>{e(t(lang,'purpose'))}</b>{e(case['purpose'])}</div><div><b>{e(t(lang,'legal_basis'))}</b>{e(LEGAL_LABEL[lang].get(case['legal_basis'], case['legal_basis']))}</div>"
              f"<div><b>{e(t(lang,'created'))}</b>{e(case['created_at'][:16])}</div><div><b>{e(t(lang,'requester'))}</b>{e(case.get('requester') or '-')}</div></div>")
     H.append(f"<p class='note'>{e(t(lang,'person_on' if case.get('person_checks') else 'person_off'))}</p>")
-    H.append(f"<h2>{e(t(lang,'summary'))}</h2><div class='summary'>{md.markdown(summary_md, extensions=['tables'])}</div>")
+    H.append(f"<h2>{e(t(lang,'summary'))}</h2><div class='summary'>{safe_markdown(summary_md)}</div>")
     grouped = _grouped(findings)
     for cat, fs in grouped.items():
         if cat == "manual":
@@ -152,11 +167,11 @@ def render_html(case, lang, findings, qlog, summary_md, backend, run_id, generat
         H.append(f"<h2>{e(t(lang,'cat').get(cat, cat))} <span class='note'>({len(fs)})</span></h2>")
         for f in fs:
             sev = f.get("severity", "info")
-            link = f"<div><a href='{e(f['url'])}' target='_blank' rel='noopener'>{e(f['url'][:110])}</a></div>" if f.get("url") else ""
+            link = f"<div><a href='{e(f['url'])}' target='_blank' rel='noopener'>{e(f['url'][:110])}</a></div>" if safe_url(f.get("url")) else (f"<div>{e(f['url'][:110])}</div>" if f.get("url") else "")
             H.append(f"<div class='f'><span class='sev' style='background:{SEV_COLOR[sev]}'>{e(t(lang,'sev')[sev])}</span><div><div class='t'>{e(f['title'])}</div>"
                      f"<div class='s'>{e(f.get('summary',''))}</div>{link}<div class='src'>{e(f['source'])}</div></div></div>")
     if "manual" in grouped:
-        H.append(f"<h2>{e(t(lang,'manual'))}</h2><ul>" + "".join(f"<li><a href='{e(f['url'])}' target='_blank' rel='noopener'>{e(f['title'])}</a></li>" for f in grouped["manual"]) + "</ul>")
+        H.append(f"<h2>{e(t(lang,'manual'))}</h2><ul>" + "".join(f"<li><a href='{e(f['url'])}' target='_blank' rel='noopener'>{e(f['title'])}</a></li>" if safe_url(f.get("url")) else f"<li>{e(f['title'])}</li>" for f in grouped["manual"]) + "</ul>")
     H.append(f"<h2>{e(t(lang,'querylog'))} <span class='note'>({len(qlog)})</span></h2><details><summary>{len(qlog)} ▾</summary><table><tr><th>{e(t(lang,'time'))}</th><th>{e(t(lang,'source'))}</th><th>{e(t(lang,'action'))}</th><th>{e(t(lang,'request'))}</th><th>{e(t(lang,'status'))}</th><th>{e(t(lang,'ms'))}</th><th>{e(t(lang,'count'))}</th></tr>")
     H += [f"<tr><td>{q['ts'][11:19]}</td><td>{e(q['source'])}</td><td>{e(q['action'])}</td><td>{e((q['request'] or '')[:120])}</td><td>{e(q['status'] or '')}</td><td>{q['duration_ms']}</td><td>{'' if q['result_count'] is None else q['result_count']}</td></tr>" for q in qlog]
     H.append("</table></details>")

@@ -65,10 +65,10 @@ def run(t: Target, http: Http, log, case) -> list[Finding]:
         out.append(Finding("rdap", "domain", f"Regisztráció: {dom}",
                            f"regisztrálva {ev.get('registration','?')} · lejár {ev.get('expiration','?')} · státusz {', '.join(body.get('status', [])[:3])}",
                            severity="info", data={"events": ev, "status": body.get("status")}))
-    elif shutil.which("whois"):
+    elif shutil.which("whois") and re.fullmatch(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?", dom):
         started = time.time()
         try:
-            w = subprocess.run(["whois", dom], capture_output=True, text=True, timeout=20).stdout
+            w = subprocess.run(["whois", "--", dom], capture_output=True, text=True, timeout=20).stdout
             http.log.log("whois", "cli", {"domain": dom}, "OK", started, 1, raw=w[:20000])
             keep = [l for l in w.splitlines() if not l.lstrip().startswith(("%", "#", ">>>")) and
                     re.search(r"record created|registered:|creation date|expir|registrar:|registrant|hun-id|domain status|^status|org:|organisation:", l, re.I)][:12]
